@@ -49,6 +49,6 @@ MonoBehaviour:
   characterHeight: 1.8
   horizontalScale: 1
   duration: 2.133333
-  travelHeights: 0
+  travelHeights: 5
   autoPlay: 1
   destroyWhenDone: 1

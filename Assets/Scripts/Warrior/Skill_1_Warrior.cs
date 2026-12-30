@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
+using LastCitadel.VFX;
 
 public class Skill_1_Warrior : MonoBehaviour
 {
@@ -20,7 +21,12 @@ public class Skill_1_Warrior : MonoBehaviour
     [Header("Поиск врагов")]
     [SerializeField] private LayerMask enemyMask;
 
-    [Header("Визуал круга")]
+    [Header("Визуал — префаб дизайнера (SwordVfxEffect)")]
+    [SerializeField] private GameObject vfxPrefab;
+    [SerializeField] private float characterHeight = 1.8f;
+    [SerializeField] private float vfxRadiusFactor = 0.95f;
+
+    [Header("Визуал — фолбэк (старый круг)")]
     [SerializeField] private Color effectColor = new Color(1f, 0.6f, 0f, 0.35f);
     [SerializeField] private float yOffset = 0.05f;
     [SerializeField] private Material visualMaterial;
@@ -30,6 +36,7 @@ public class Skill_1_Warrior : MonoBehaviour
 
     private readonly HashSet<Health> hitThisTick = new();
     private GameObject circleVisual;
+    private SwordVfxEffect activeFx;
 
     public bool IsReady => cooldownTimer <= 0f && !isCasting;
 
@@ -101,12 +108,47 @@ public class Skill_1_Warrior : MonoBehaviour
         }
     }
 
-    // ===== Визуальный круг =====
-
     private void ShowCircle(bool show)
     {
+        if (vfxPrefab != null)
+        {
+            if (show) StartVfxWhirlwind();
+            else StopVfxWhirlwind();
+            return;
+        }
+
         EnsureVisual();
         circleVisual.SetActive(show);
+    }
+
+    private void StartVfxWhirlwind()
+    {
+        if (activeFx != null) return;
+
+        GameObject go = Instantiate(vfxPrefab);
+        activeFx = go.GetComponent<SwordVfxEffect>();
+        if (activeFx == null)
+        {
+            Debug.LogError("На vfxPrefab нет компонента SwordVfxEffect.", this);
+            Destroy(go);
+            return;
+        }
+
+        activeFx.Play(SwordVfxEffect.EffectKind.Whirlwind,
+            characterHeight,
+            duration,
+            0f,
+            transform,
+            transform.position,
+            transform.forward);
+    }
+
+    private void StopVfxWhirlwind()
+    {
+        if (activeFx == null) return;
+
+        activeFx.StopSoft();
+        activeFx = null;
     }
 
     private void EnsureVisual()

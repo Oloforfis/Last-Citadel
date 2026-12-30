@@ -2,22 +2,29 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using LastCitadel.VFX;
 
 public class Skill_2_Warrior : MonoBehaviour
 {
     [Header("Параметры волны")]
     [SerializeField] private float damage = 80f;
-    [SerializeField] private float width = 2f;       // ширина волны
-    [SerializeField] private float height = 2f;      // высота волны
-    [SerializeField] private float speed = 12f;      // скорость полёта
-    [SerializeField] private float flightTime = 2f;  // время полёта
-    [SerializeField] private float chargeTime = 1f;  // время зарядки
-    [SerializeField] private float cooldown = 8f;    // перезарядка
+    [SerializeField] private float widthStart = 2.5f;
+    [SerializeField] private float widthEnd = 4.6f;
+    [SerializeField] private float height = 2f;
+    [SerializeField] private float speed = 12f;
+    [SerializeField] private float flightTime = 2f;
+    [SerializeField] private float chargeTime = 1f;
+    [SerializeField] private float cooldown = 8f;
 
     [Header("Поиск врагов")]
     [SerializeField] private LayerMask enemyMask;
 
-    [Header("Визуал")]
+    [Header("Визуал — префаб дизайнера (SwordVfxEffect)")]
+    [SerializeField] private GameObject vfxPrefab;
+    [SerializeField] private float characterHeight = 1.8f;
+    [SerializeField] private float horizontalScale = 1f;
+
+    [Header("Визуал — фолбэк (старый статичный префаб)")]
     [SerializeField] private GameObject waveVisualPrefab;
 
     [SerializeField] private bool isCharging = false;
@@ -43,16 +50,15 @@ public class Skill_2_Warrior : MonoBehaviour
     private IEnumerator Charge()
     {
         isCharging = true;
-        PlayerActionState.BlockAttack = true; // блокируем движение и другие навыки/атаку
+        PlayerActionState.BlockAttack = true;
         PlayerActionState.BlockMovement = true;
-        // Поворот к мыши НЕ блокируется — игрок задаёт направление во время зарядки
 
         yield return new WaitForSeconds(chargeTime);
 
         isCharging = false;
         PlayerActionState.BlockAttack = false;
         PlayerActionState.BlockMovement = false;
-        cooldownTimer = cooldown; // кулдаун идёт с момента выпуска волны
+        cooldownTimer = cooldown;
 
         Vector3 dir = transform.forward;
         dir.y = 0f;
@@ -64,14 +70,34 @@ public class Skill_2_Warrior : MonoBehaviour
     private IEnumerator WaveFlight(Vector3 dir)
     {
         waveActive = true;
-        HashSet<Health> alreadyHit = new(); // каждый враг — урон только один раз
+        HashSet<Health> alreadyHit = new();
 
         Vector3 origin = transform.position;
         float maxDistance = speed * flightTime;
         float traveled = 0f;
 
-        if (waveVisualPrefab != null)
+        if (vfxPrefab != null)
+        {
+            SwordVfxEffect fx = Instantiate(vfxPrefab).GetComponent<SwordVfxEffect>();
+            if (fx != null)
+            {
+                fx.Play(SwordVfxEffect.EffectKind.SwordWave,
+                    characterHeight,
+                    flightTime,
+                    maxDistance / characterHeight,
+                    null,
+                    origin,
+                    dir);
+            }
+            else
+            {
+                Debug.LogError("На vfxPrefab нет компонента SwordVfxEffect.", this);
+            }
+        }
+        else if (waveVisualPrefab != null)
+        {
             waveVisual = Instantiate(waveVisualPrefab, origin, Quaternion.LookRotation(dir));
+        }
 
         while (traveled < maxDistance)
         {
@@ -84,13 +110,15 @@ public class Skill_2_Warrior : MonoBehaviour
             if (waveVisual != null)
                 waveVisual.transform.position = wavePos;
 
-            float sweepDepth = step * 0.5f + 0.25f; // половина глубины бокса (за и перед центром)
+            float t = Mathf.Clamp01(traveled / maxDistance);
+            float width = Mathf.Lerp(widthStart, widthEnd, Mathf.SmoothStep(0f, 1f, t));
+
+            float sweepDepth = step * 0.5f + 0.25f;
             Vector3 boxCenter = prevWavePos + dir * (step * 0.5f);
             Vector3 halfExtents = new Vector3(width * 0.5f, height * 0.5f, sweepDepth);
             Quaternion boxRotation = Quaternion.LookRotation(dir);
 
             Collider[] hits = Physics.OverlapBox(boxCenter, halfExtents, boxRotation, enemyMask);
-
 
             foreach (Collider hit in hits)
             {
@@ -117,8 +145,12 @@ public class Skill_2_Warrior : MonoBehaviour
     private void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.cyan;
-        Vector3 halfExtents = new Vector3(width * 0.5f, height * 0.5f, 0.5f);
+        Vector3 halfExtents = new Vector3(widthStart * 0.5f, height * 0.5f, 0.5f);
         Gizmos.matrix = Matrix4x4.TRS(transform.position, transform.rotation, Vector3.one);
         Gizmos.DrawWireCube(Vector3.zero, halfExtents * 2f);
+
+        Gizmos.color = new Color(0f, 1f, 1f, 0.4f);
+        halfExtents.x = widthEnd * 0.5f;
+        Gizmos.DrawWireCube(new Vector3(0f, 0f, speed * flightTime), halfExtents * 2f);
     }
 }
